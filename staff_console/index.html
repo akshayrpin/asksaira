@@ -270,17 +270,21 @@
         <span class="t">Overview</span></button>
       <button class="nav-item" data-tab="sources">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2M4 7h16M4 7v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7M9 11h6M9 15h6"/></svg>
-        <span class="t">Sources</span></button>
+        <span class="t">Knowledge Base</span></button>
       <button class="nav-item" data-tab="review">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         <span class="t">Review queue</span><span class="badge-n">9</span></button>
-      <div class="nav-label">Configure</div>
-      <button class="nav-item" data-tab="routing">
+      <button class="nav-item" data-tab="chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>
+        <span class="t">Ask Saira</span></button>
+      <!-- Configure group (Routing, Access) hidden from the nav; panels kept in the DOM below, not removed. -->
+      <div class="nav-label" hidden>Configure</div>
+      <button class="nav-item" data-tab="routing" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/><path d="M9 6h6a3 3 0 0 1 3 3M9 18h6a3 3 0 0 0 3-3"/></svg>
         <span class="t">Routing</span></button>
-      <button class="nav-item" data-tab="access">
+      <button class="nav-item" data-tab="access" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 6v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6z"/></svg>
-        <span class="t">Access &amp; audit</span></button>
+        <span class="t">Access</span></button>
     </nav>
     <div class="side-foot">
       <div class="avatar">SB</div>
@@ -319,6 +323,14 @@
             <div class="panel-head"><h2>Needs attention</h2><span class="sub">jump to the work</span></div>
             <div class="panel-body" id="attnList" style="display:flex;flex-direction:column;gap:10px"></div>
           </div>
+        </div>
+      </section>
+
+      <!-- ASK SAIRA CHAT (staff preview of the resident assistant) -->
+      <section data-panel="chat" hidden>
+        <p class="note" style="margin-bottom:10px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>Ask a question the way a resident would. This is the live assistant, use it to spot-check answers before residents see them.</p>
+        <div class="panel" style="padding:0;overflow:hidden">
+          <iframe id="chatFrame" title="Ask Saira resident chat" src="/" style="width:100%;height:72vh;border:0;display:block"></iframe>
         </div>
       </section>
 
@@ -412,13 +424,6 @@
           <div class="kpi"><div class="k-label">Admins</div><div class="k-val cx">2</div><div class="k-delta">full control</div></div>
           <div class="kpi"><div class="k-label">Editors</div><div class="k-val cx">6</div><div class="k-delta">sources, gaps, answers</div></div>
           <div class="kpi"><div class="k-label">Viewers</div><div class="k-val cx">14</div><div class="k-delta">read-only analytics</div></div>
-        </div>
-        <div class="panel">
-          <div class="panel-head"><h2>Audit log</h2><span class="sub">every change to sources, answers and routing</span></div>
-          <div class="tbl-wrap"><table class="tbl audit">
-            <thead><tr><th>When</th><th>Who</th><th>Action</th></tr></thead>
-            <tbody id="auditBody"></tbody>
-          </table></div>
         </div>
       </section>
     </div>
@@ -770,13 +775,35 @@
       <td>${a.action}</td></tr>`).join('');
   }
 
+  // Export the current Overview as a CSV, built from the live, already-loaded data (no backend call).
+  function exportReport() {
+    if (!kpis.length) { toast('Nothing to export yet'); return; }
+    const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const win = ($('#winSel') && $('#winSel').value) || WINDOW;
+    const L = [];
+    L.push(['Ask Saira report', 'Window: ' + (WINDOW_LABEL[win] || win), 'Generated: ' + new Date().toLocaleString()].map(esc).join(','));
+    L.push('');
+    L.push(['Metric', 'Value', 'Change'].map(esc).join(','));
+    kpis.forEach((k) => L.push([k.label, k.val, k.delta].map(esc).join(',')));
+    if (routes.length) { L.push(''); L.push(['Route', 'Conversations'].map(esc).join(',')); routes.forEach((r) => L.push([r.label, r.n].map(esc).join(','))); }
+    if (topics.length) { L.push(''); L.push(['Topic', 'Questions'].map(esc).join(',')); topics.forEach((t) => L.push([t.label, t.n].map(esc).join(','))); }
+    const blob = new Blob([L.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'ask-saira-report-' + win + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    toast('Report exported');
+  }
+
   // ---------- tabs ----------
   const TABS = {
-    overview: { title: 'Overview', sub: 'Last 28 days across every channel. Sample data for this mockup.', actions: '<select id="winSel" class="btn sm" style="margin-right:8px"><option value="7">Last 7 days</option><option value="28">Last 28 days</option><option value="90">Last 90 days</option><option value="all">All time</option></select><button class="btn sm" data-noop="export">Export report</button>' },
-    sources: { title: 'Sources', sub: 'Every site, PDF and code set feeding the assistant. Add, re-crawl, exclude or remove.', actions: '<button class="btn primary" id="addToggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Add source</button>' },
+    overview: { title: 'Overview', sub: 'Last 28 days across every channel. Sample data for this mockup.', actions: '<select id="winSel" class="btn sm" style="margin-right:8px"><option value="7">Last 7 days</option><option value="28">Last 28 days</option><option value="90">Last 90 days</option><option value="all">All time</option></select><button class="btn sm" id="exportBtn">Export report</button>' },
+    sources: { title: 'Knowledge Base', sub: 'Every site, PDF and code set feeding the assistant. Add, re-crawl, exclude or remove.', actions: '<button class="btn primary" id="addToggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Add source</button>' },
     review: { title: 'Review queue', sub: 'Everything the assistant answers poorly, flagged automatically. Each item needs either new content or a canonical answer.', actions: '' },
+    chat: { title: 'Ask Saira', sub: 'Ask a question the way a resident would, to spot-check answers.', actions: '' },
     routing: { title: 'Routing', sub: 'What makes a question go to each route. Edit the rule and examples to fix misrouting.', actions: '' },
-    access: { title: 'Access & audit', sub: 'Roles and a log of every change to sources, answers and routing.', actions: '' },
+    access: { title: 'Access', sub: 'Roles and access for this console.', actions: '' },
   };
   function go(tab) {
     $$('.nav-item').forEach((n) => n.setAttribute('aria-current', String(n.dataset.tab === tab)));
@@ -786,10 +813,9 @@
     $('#tabActions').innerHTML = TABS[tab].actions;
     if (tab === 'sources') {
       $('#addToggle').addEventListener('click', () => $('#addForm').classList.toggle('open'));
-    } else {
-      const ex = $('[data-noop]'); if (ex) ex.addEventListener('click', () => toast('Report exported'));
     }
     if (tab === 'overview') {
+      const btn = $('#exportBtn'); if (btn) btn.addEventListener('click', exportReport);
       const sel = $('#winSel');
       if (sel) {
         sel.value = WINDOW;                           // reflect the current window on (re)render
@@ -866,7 +892,7 @@
   // init
   renderKpis(); renderSpark(); renderBars('#routeBars', routes); renderBars('#topicBars', topics, true);
   renderAttn(); renderSrcSummary(); renderChips(); renderSrc(); renderQChips(); renderQueue();
-  renderCanon(); wireCanonAdd(); renderRoutes(); wireRouteAdd(); renderAudit();
+  renderCanon(); wireCanonAdd(); renderRoutes(); wireRouteAdd();
   go('overview');
   loadInsights();
 })();
