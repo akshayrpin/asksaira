@@ -5,14 +5,17 @@ import logging
 import uuid
 import httpx
 import asyncio
+import hmac
 from quart import (
     Blueprint,
     Quart,
     jsonify,
     make_response,
+    redirect,
     request,
     send_from_directory,
     render_template,
+    session,
     current_app,
 )
 
@@ -76,6 +79,13 @@ def create_app():
     app = Quart(__name__)
     app.register_blueprint(bp)
     app.config["TEMPLATES_AUTO_RELOAD"] = True
+    # Secret for the staff-console session cookie. Set ADMIN_SESSION_SECRET in Azure app settings;
+    # the dev fallback keeps local runs working but must never be used in production.
+    app.secret_key = (
+        os.environ.get("ADMIN_SESSION_SECRET")
+        or os.environ.get("SECRET_KEY")
+        or "dev-insecure-secret-change-me"
+    )
 
     # Application Insights: emit request + dependency telemetry so the Performance (p50/p95) and
     # Failures blades populate. Only activates when APPLICATIONINSIGHTS_CONNECTION_STRING is set
@@ -127,10 +137,62 @@ async def assets(path):
 
 
 # ---------------------------------------------------------------------------
-# Staff console (/admin/*) — the ONLY authenticated surface. Login + roles are
-# stubbed open during dev; when they land, gate every /admin/* route in one
-# place here (a before_request on the prefix). Public chat routes stay anonymous.
+# Staff console (/admin/*) — the ONLY authenticated surface. Every /admin/* route
+# is gated in ONE place by the _require_staff_auth before_request below. Public
+# chat routes stay anonymous. Credentials are a shared staff username/password from
+# env (ADMIN_USERNAME / ADMIN_PASSWORD, set per city); per-user + SSO come later.
 # ---------------------------------------------------------------------------
+_ADMIN_USER = os.environ.get("ADMIN_USERNAME", "admin")
+_ADMIN_PASS = os.environ.get("ADMIN_PASSWORD", "")
+_ADMIN_OPEN_PATHS = {"/admin/login", "/admin/logout"}
+
+
+def _staff_login_ok(username: str, password: str) -> bool:
+    # Fail closed: with no ADMIN_PASSWORD configured, deny rather than leave /admin open.
+    if not _ADMIN_PASS:
+        return False
+    return (
+        hmac.compare_digest(username or "", _ADMIN_USER)
+        and hmac.compare_digest(password or "", _ADMIN_PASS)
+    )
+
+
+@bp.before_request
+async def _require_staff_auth():
+    path = request.path
+    if not path.startswith("/admin") or path in _ADMIN_OPEN_PATHS:
+        return None
+    if session.get("staff_authed"):
+        return None
+    # Not signed in: the console page goes to the login screen; the JSON APIs get a 401.
+    if path in ("/admin", "/admin/"):
+        return redirect("/admin/login")
+    return jsonify({"error": "unauthorized"}), 401
+
+
+@bp.route("/admin/login", methods=["GET"])
+async def admin_login_page():
+    if session.get("staff_authed"):
+        return redirect("/admin")
+    return await send_from_directory("staff_console", "login.html")
+
+
+@bp.route("/admin/login", methods=["POST"])
+async def admin_login_submit():
+    form = await request.form
+    if _staff_login_ok(form.get("username", ""), form.get("password", "")):
+        session["staff_authed"] = True
+        session["staff_user"] = form.get("username", "")
+        return redirect("/admin")
+    return redirect("/admin/login?error=1")
+
+
+@bp.route("/admin/logout")
+async def admin_logout():
+    session.clear()
+    return redirect("/admin/login")
+
+
 @bp.route("/admin")
 @bp.route("/admin/")
 async def admin_console():
