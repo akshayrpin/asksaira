@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Ask Saira Staff Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap">
+<style>
+  :root {
+    --bg:#f5f4ef; --surface:#ffffff; --border:#e7e3d8; --border-strong:#d8d3c5;
+    --ink:#1b2a25; --muted:#5f6b64; --faint:#949d95;
+    --accent:#2f5751; --accent-strong:#26433f; --accent-2:#3d7d74; --accent-soft:#dfeae4;
+    --bad:#b4553a;
+    --radius:10px; --radius-sm:7px;
+    --shadow:0 1px 3px rgba(27,42,37,.06), 0 10px 30px rgba(27,42,37,.10);
+    --font:"Hanken Grotesk","Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+    background:var(--bg); color:var(--ink); font-family:var(--font); padding:24px;
+  }
+  .card {
+    width:100%; max-width:380px; background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--radius); box-shadow:var(--shadow); padding:30px 28px;
+  }
+  .brand { display:flex; align-items:center; gap:10px; }
+  .brand .mark {
+    width:34px; height:34px; border-radius:9px; background:var(--accent);
+    display:flex; align-items:center; justify-content:center; color:#fff; font-weight:800; font-size:15px;
+  }
+  .brand .name { font-weight:800; font-size:16px; letter-spacing:-.01em; line-height:1.15; }
+  .brand .sub { font-size:12px; color:var(--faint); font-weight:600; }
+  h1 { font-size:18px; margin:18px 0 2px; font-weight:700; }
+  .lede { font-size:13px; color:var(--muted); margin:0 0 18px; }
+  label { display:block; font-size:12px; font-weight:600; color:var(--muted); margin:0 0 5px; }
+  input {
+    width:100%; padding:10px 12px; border:1px solid var(--border-strong); border-radius:var(--radius-sm);
+    font-family:var(--font); font-size:14px; color:var(--ink); background:var(--surface); margin-bottom:14px;
+  }
+  input:focus { outline:none; border-color:var(--accent-2); box-shadow:0 0 0 3px var(--accent-soft); }
+  button {
+    width:100%; padding:11px; border:0; border-radius:var(--radius-sm); background:var(--accent);
+    color:#fff; font-family:var(--font); font-size:14px; font-weight:700; cursor:pointer;
+  }
+  button:hover { background:var(--accent-strong); }
+  .err {
+    display:none; background:#f9e7e1; border:1px solid #e6c3b7; color:var(--bad);
+    font-size:13px; padding:9px 11px; border-radius:var(--radius-sm); margin-bottom:14px;
+  }
+  .foot { margin-top:16px; font-size:11.5px; color:var(--faint); text-align:center; }
+</style>
+</head>
+<body>
+  <form class="card" method="POST" action="/admin/login" autocomplete="on">
+    <div class="brand">
+      <div class="mark">AS</div>
+      <div>
+        <div class="name">Ask Saira</div>
+        <div class="sub">Staff console</div>
+      </div>
+    </div>
+    <h1>Sign in</h1>
+    <p class="lede">Enter your staff credentials to continue.</p>
+    <div class="err" id="err">Incorrect username or password.</div>
+    <label for="username">Username</label>
+    <input id="username" name="username" type="text" autocomplete="username" autofocus required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button type="submit">Sign in</button>
+    <div class="foot">Authorized city staff only.</div>
+  </form>
+  <script>
+    if (new URLSearchParams(location.search).get('error')) {
+      document.getElementById('err').style.display = 'block';
+    }
+  </script>
+</body>
+</html>
