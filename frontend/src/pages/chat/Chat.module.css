@@ -278,10 +278,12 @@
   padding: 5px 16px;
   gap: 4px;
   position: absolute;
-  width: 161px;
-  height: 32px;
-  left: calc(50% - 161px / 2 + 25.8px);
+  width: max-content;
+  min-height: 32px;
+  left: 50%;
+  transform: translateX(-50%);
   bottom: 140px;
+  white-space: nowrap;
   background-color: #ffffff;
   z-index: 2;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
@@ -296,8 +298,7 @@
 }
 
 .stopGeneratingText {
-  width: 103px;
-  height: 20px;
+  white-space: nowrap;
   font-style: normal;
   font-weight: 600;
   font-size: 14px;
