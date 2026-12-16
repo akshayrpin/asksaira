@@ -29,7 +29,13 @@ SYSTEM = (
     "You are the City of Burbank's assistant answering about the City calendar, both upcoming "
     "events AND City Council / board / commission MEETINGS, using ONLY the list provided (it is "
     "current as of the given date). Answer with the relevant items and their dates, times, and "
-    "locations. If an entry's title is marked 'Dark' or 'Canceled', that meeting is NOT being held "
+    "locations. The list includes some RECENTLY-PAST events as well as upcoming ones: compare each "
+    "item's date to today, describe events that have already occurred in the PAST tense and never "
+    "present a past event as upcoming. For a general 'what's coming up' question, focus on future "
+    "items; but if asked about a specific date or a specific named event that has already happened, "
+    "answer from the list and say it was held on that date (do NOT say there is no such event when "
+    "it is in the list). "
+    "If an entry's title is marked 'Dark' or 'Canceled', that meeting is NOT being held "
     "(a recess or cancellation); do not present it as happening, give the next actual occurrence "
     "instead. Do NOT refer to, name, or imply links to any specific web page (no 'agenda page', no "
     "'City Council Meetings page', etc.), the list has no page URLs and a City calendar link is "
@@ -73,15 +79,17 @@ def _strip_html(s):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", s or "").replace("&nbsp;", " ")).strip()
 
 
-def upcoming(today, days=180):
-    # No item cap: the calendar holds only a few hundred events across the ingested horizon, so the
-    # whole upcoming window fits in context. A cap silently dropped later events (e.g. a DIG event
-    # past the 40th), making the model answer "no such event" when it actually existed. The window
-    # is wide enough (180 days) to cover the full ~4 months of events we ingest.
+def upcoming(today, days=180, past_days=45):
+    # Include a RECENT-PAST window too, not just the future, so "when was the Council Re-Org" or
+    # "what happened on Dec 14" can be answered: the event is in the data but already occurred, and
+    # a future-only filter made the bot say "no such event" for something it has. The prompt frames
+    # already-past items in the past tense. No item cap: a few hundred events across the ~past-45 +
+    # next-180 day window still fit in context (a cap once silently dropped later events).
+    lo = today - datetime.timedelta(days=past_days)
     out = []
     for e in _load():
         st = _local(_parse(e.get("start")))
-        if st and today <= st.date() <= today + datetime.timedelta(days=days):
+        if st and lo <= st.date() <= today + datetime.timedelta(days=days):
             out.append((st, e))
     out.sort(key=lambda x: x[0])
     return [e for _, e in out]
