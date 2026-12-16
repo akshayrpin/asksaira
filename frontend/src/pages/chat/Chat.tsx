@@ -991,6 +991,7 @@ const Chat = () => {
                         }}
                         onCitationClicked={() => null}
                         onExectResultClicked={() => null}
+                        isGenerating={true}
                       />
                     </div>
                   </>

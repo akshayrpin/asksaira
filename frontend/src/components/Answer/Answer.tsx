@@ -20,9 +20,10 @@ interface Props {
   answer: AskResponse
   onCitationClicked: (citedDocument: Citation) => void
   onExectResultClicked: (answerId: string) => void
+  isGenerating?: boolean
 }
 
-export const Answer = ({ answer, onCitationClicked, onExectResultClicked }: Props) => {
+export const Answer = ({ answer, onCitationClicked, onExectResultClicked, isGenerating }: Props) => {
 
   const [logo, setLogo] = useState('')
 
@@ -320,7 +321,7 @@ export const Answer = ({ answer, onCitationClicked, onExectResultClicked }: Prop
             </Stack.Item>
           </Stack>
         )}
-        {(!!summarySectionContent || (parsedAnswer?.citations?.length ?? 0) > 0 || ui?.chat_response_contactmessage) && (
+        {!isGenerating && (!!summarySectionContent || (parsedAnswer?.citations?.length ?? 0) > 0 || ui?.chat_response_contactmessage) && (
           <div className={styles.summaryResourcesBox}>
             {!!summarySectionContent && (
               <div className={styles.summarySection}>
