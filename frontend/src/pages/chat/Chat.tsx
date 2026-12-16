@@ -87,6 +87,7 @@ const Chat = () => {
   const [isCitationPanelOpen, setIsCitationPanelOpen] = useState<boolean>(false)
   const [isIntentsPanelOpen, setIsIntentsPanelOpen] = useState<boolean>(false)
   const abortFuncs = useRef([] as AbortController[])
+  const generationStoppedRef = useRef(false)
   const [showAuthMessage, setShowAuthMessage] = useState<boolean | undefined>()
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [execResults, setExecResults] = useState<ExecResults[]>([])
@@ -672,6 +673,7 @@ const Chat = () => {
   }
 
   const stopGenerating = () => {
+    generationStoppedRef.current = true
     abortFuncs.current.forEach(a => a.abort())
     setShowLoadingMessage(false)
     setIsLoading(false)
@@ -692,6 +694,10 @@ const Chat = () => {
     }
 
     if (appStateContext && appStateContext.state.currentChat && processMessages === messageStatus.Done) {
+      // If the user clicked Stop, the assistant turn is incomplete; don't try to persist it (the
+      // backend rejects a partial/empty turn, which surfaced as "Answers can't be saved").
+      const wasStopped = generationStoppedRef.current
+      generationStoppedRef.current = false
       if (appStateContext.state.isCosmosDBAvailable.cosmosDB) {
         if (!appStateContext?.state.currentChat?.messages) {
           console.error('Failure fetching current chat state.')
@@ -699,7 +705,7 @@ const Chat = () => {
         }
         const noContentError = appStateContext.state.currentChat.messages.find(m => m.role === ERROR)
 
-        if (!noContentError) {
+        if (!noContentError && !wasStopped) {
           saveToDB(appStateContext.state.currentChat.messages, appStateContext.state.currentChat.id)
             .then(res => {
               if (!res.ok) {
