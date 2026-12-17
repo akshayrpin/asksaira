@@ -157,7 +157,12 @@ SYSTEM = (
     "time-bound fact (terms of office, appointments, whether someone 'currently' holds a role, "
     "deadlines, fees), compare its dates against today: if a stated period has already ended, "
     "describe it in the past tense, not as current. Do not assume the most recently named person "
-    "still holds a role."
+    "still holds a role.\n"
+    "- Do NOT attach a calendar year to a date unless the sources state that year for that specific "
+    "date; if a date has no year in the sources, give it without one. A page or program titled with "
+    "a year (e.g. '2026 Christmas Tree Disposal') does NOT mean every date it lists is in that year. "
+    "A date range that runs from December into January crosses into the next year, so the January "
+    "dates are the following year, not the December one."
 )
 
 
