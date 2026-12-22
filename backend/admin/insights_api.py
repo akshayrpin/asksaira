@@ -16,6 +16,13 @@ from backend.admin import insights_data as I
 # window token -> days (None = all time). Matches the console's window selector.
 WINDOWS = {"7": 7, "28": 28, "90": 90, "all": None}
 
+# Human label per window token, for the export header.
+WINDOW_LABEL = {"7": "Last 7 days", "28": "Last 28 days", "90": "Last 90 days", "all": "All time"}
+
+
+def window_label(token) -> str:
+    return WINDOW_LABEL.get(str(token), WINDOW_LABEL["28"])
+
 
 def _window_from(days):
     if not days:
@@ -52,8 +59,8 @@ async def _patch_users(payload: dict, days: int | None, ts_from: str | None) -> 
             tile["delta"] = f"{d:+,.0f} vs prior {days}d"
 
 
-async def build_insights(days: int | None = 28) -> dict:
-    """The Overview payload: {kpis, convos_daily, topics, routes, top_questions, gaps}."""
+async def _load(days: int | None):
+    """Fetch the traces for a window and backfill thumbs feedback. Returns (ts_from, traces)."""
     ts_from = _window_from(days)
     traces = await obs.read_traces(ts_from)
     if traces:
@@ -62,9 +69,27 @@ async def build_insights(days: int | None = 28) -> dict:
             for t in traces:
                 if not t.get("feedback"):
                     t["feedback"] = fb.get(t.get("answer_id"), "")
+    return ts_from, traces
+
+
+async def build_insights(days: int | None = 28) -> dict:
+    """The Overview payload: {kpis, convos_daily, topics, routes, top_questions, gaps}."""
+    ts_from, traces = await _load(days)
     payload = I.build(traces)
     try:
         await _patch_users(payload, days, ts_from)
     except Exception:                     # never let the Users tile break the whole page
         pass
     return payload
+
+
+async def build_export(days: int | None = 28, label: str = "") -> str:
+    """Bundled CSV (Overview aggregates + per-query traces) for the same window the console
+    Overview shows. One Cosmos fetch, reused for both sections."""
+    ts_from, traces = await _load(days)
+    payload = I.build(traces)
+    try:
+        await _patch_users(payload, days, ts_from)
+    except Exception:
+        pass
+    return I.export_csv(payload, traces, label)

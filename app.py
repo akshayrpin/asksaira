@@ -241,6 +241,20 @@ async def admin_insights():
     return jsonify(payload)
 
 
+@bp.route("/admin/insights/export.csv", methods=["GET"])
+async def admin_insights_export():
+    # TODO(auth): require staff identity once login/roles land.
+    # Bundled report (Overview aggregates + per-query traces) for the current window, the same
+    # sheet analysis/dashboard.py produces. Honors ?window=7|28|90|all.
+    from backend.admin.insights_api import build_export, window_days, window_label
+    token = request.args.get("window", "28")
+    csv_text = await build_export(window_days(token), window_label(token))
+    resp = await make_response(csv_text)
+    resp.headers["Content-Type"] = "text/csv; charset=utf-8"
+    resp.headers["Content-Disposition"] = f'attachment; filename="ask-saira-report-{token}.csv"'
+    return resp
+
+
 @bp.route("/admin/sources", methods=["GET"])
 async def admin_sources_list():
     # TODO(auth): require staff identity once login/roles land.

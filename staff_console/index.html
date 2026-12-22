@@ -906,25 +906,28 @@
       <td>${a.action}</td></tr>`).join('');
   }
 
-  // Export the current Overview as a CSV, built from the live, already-loaded data (no backend call).
-  function exportReport() {
-    if (!kpis.length) { toast('Nothing to export yet'); return; }
-    const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  // Export the bundled report (Overview aggregates + per-query traces) from the backend,
+  // honoring the current window filter. The server builds the same sheet the analysis dashboard
+  // produces, so there's no client-side aggregation here.
+  async function exportReport() {
     const win = ($('#winSel') && $('#winSel').value) || WINDOW;
-    const L = [];
-    L.push(['Ask Saira report', 'Window: ' + (WINDOW_LABEL[win] || win), 'Generated: ' + new Date().toLocaleString()].map(esc).join(','));
-    L.push('');
-    L.push(['Metric', 'Value', 'Change'].map(esc).join(','));
-    kpis.forEach((k) => L.push([k.label, k.val, k.delta].map(esc).join(',')));
-    if (routes.length) { L.push(''); L.push(['Route', 'Conversations'].map(esc).join(',')); routes.forEach((r) => L.push([r.label, r.n].map(esc).join(','))); }
-    if (topics.length) { L.push(''); L.push(['Topic', 'Questions'].map(esc).join(',')); topics.forEach((t) => L.push([t.label, t.n].map(esc).join(','))); }
-    const blob = new Blob([L.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = 'ask-saira-report-' + win + '.csv';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-    toast('Report exported');
+    const btn = $('#exportBtn');
+    if (btn) btn.disabled = true;
+    try {
+      const r = await fetch('/admin/insights/export.csv?window=' + encodeURIComponent(win), { headers: { Accept: 'text/csv' } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'ask-saira-report-' + win + '.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast('Report exported');
+    } catch (e) {
+      toast('Export failed');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
 
   // ---------- tabs ----------

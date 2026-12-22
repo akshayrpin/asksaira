@@ -17,6 +17,8 @@ Missing/variant fields are tolerated (chunks_retrieved falls back to len(retriev
 
 from __future__ import annotations
 
+import csv
+import io
 import re
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
@@ -315,3 +317,91 @@ def build(traces: list[dict]) -> dict:
         "top_questions": top_questions(traces),
         "gaps": gaps(traces),
     }
+
+
+# --------------------------------------------------------------------------- export
+
+# One row per query; same columns the analysis dashboard (analysis/dashboard.py) exports,
+# so the two reports are interchangeable.
+TRACE_COLS = [
+    "ts", "route", "question", "answer", "tag", "notes", "feedback",
+    "chunks_retrieved", "top_search_score", "top_rerank_score",
+    "latency_ms", "retrieve_ms", "generate_ms", "model", "answer_id", "id",
+]
+
+
+def _top_scores(t: dict):
+    """Search + rerank score of the top retrieved chunk (blank when none)."""
+    top = t.get("retrieved") or []
+    first = top[0] if top else {}
+    return first.get("search_score", ""), first.get("rerank_score", "")
+
+
+def export_csv(payload: dict, traces: list[dict], window_label: str = "") -> str:
+    """Bundle the Overview aggregates AND the per-query traces into one CSV string.
+
+    Pure (dicts in, string out) so it unit-tests without Cosmos. `payload` is the dict from
+    build(); `traces` is the raw trace list for the same window. Section headers separate the
+    Overview panels from the per-query trace table (TRACE_COLS)."""
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    gen = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M %Z")
+    w.writerow(["Ask Saira report", f"Window: {window_label}".rstrip(), f"Generated: {gen}"])
+
+    # ---- Overview ----
+    w.writerow([])
+    w.writerow(["OVERVIEW"])
+    w.writerow(["Metric", "Value", "Change"])
+    for k in payload.get("kpis", []):
+        w.writerow([k.get("metric", ""), k.get("value", ""), k.get("delta", "")])
+
+    daily = payload.get("convos_daily", [])
+    if daily:
+        w.writerow([])
+        w.writerow(["Day", "Conversations", "Resolved"])
+        for d in daily:
+            w.writerow([d.get("day", ""), d.get("conversations", ""), d.get("resolved", "")])
+
+    routes_rows = payload.get("routes", [])
+    if routes_rows:
+        w.writerow([])
+        w.writerow(["Route", "Conversations"])
+        for r in routes_rows:
+            w.writerow([r.get("route", ""), r.get("conversations", "")])
+
+    topics_rows = payload.get("topics", [])
+    if topics_rows:
+        w.writerow([])
+        w.writerow(["Topic", "Questions"])
+        for t in topics_rows:
+            w.writerow([t.get("topic", ""), t.get("questions", "")])
+
+    tq = payload.get("top_questions", [])
+    if tq:
+        w.writerow([])
+        w.writerow(["Top question", "Asks", "Route", "CSAT"])
+        for q in tq:
+            w.writerow([q.get("question", ""), q.get("asks", ""), q.get("route", ""), q.get("csat", "")])
+
+    gps = payload.get("gaps", [])
+    if gps:
+        w.writerow([])
+        w.writerow(["Gap (to fix)", "Asks", "Issue", "Confidence"])
+        for g in gps:
+            w.writerow([g.get("question", ""), g.get("asks", ""), g.get("issue", ""), g.get("confidence", "")])
+
+    # ---- Traces (one row per query) ----
+    w.writerow([])
+    w.writerow(["TRACES (one row per query)"])
+    w.writerow(TRACE_COLS)
+    for t in traces:
+        ss, rs = _top_scores(t)
+        w.writerow([
+            t.get("ts", ""), t.get("route", ""), t.get("question", ""), t.get("answer", ""),
+            t.get("tag", ""), t.get("notes", ""), (t.get("feedback") or t.get("_fb") or ""),
+            _chunks(t), ss, rs,
+            t.get("latency_ms", ""), t.get("retrieve_ms", ""), t.get("generate_ms", ""),
+            t.get("model", ""), t.get("answer_id", ""), t.get("id", ""),
+        ])
+
+    return buf.getvalue()
