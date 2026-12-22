@@ -348,7 +348,21 @@ def export_csv(payload: dict, traces: list[dict], window_label: str = "") -> str
     gen = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M %Z")
     w.writerow(["Ask Saira report", f"Window: {window_label}".rstrip(), f"Generated: {gen}"])
 
-    # ---- Overview ----
+    # ---- Traces (one row per query) first ----
+    w.writerow([])
+    w.writerow(["TRACES (one row per query)"])
+    w.writerow(TRACE_COLS)
+    for t in traces:
+        ss, rs = _top_scores(t)
+        w.writerow([
+            t.get("ts", ""), t.get("route", ""), t.get("question", ""), t.get("answer", ""),
+            t.get("tag", ""), t.get("notes", ""), (t.get("feedback") or t.get("_fb") or ""),
+            _chunks(t), ss, rs,
+            t.get("latency_ms", ""), t.get("retrieve_ms", ""), t.get("generate_ms", ""),
+            t.get("model", ""), t.get("answer_id", ""), t.get("id", ""),
+        ])
+
+    # ---- Overview aggregates at the bottom ----
     w.writerow([])
     w.writerow(["OVERVIEW"])
     w.writerow(["Metric", "Value", "Change"])
@@ -389,19 +403,5 @@ def export_csv(payload: dict, traces: list[dict], window_label: str = "") -> str
         w.writerow(["Gap (to fix)", "Asks", "Issue", "Confidence"])
         for g in gps:
             w.writerow([g.get("question", ""), g.get("asks", ""), g.get("issue", ""), g.get("confidence", "")])
-
-    # ---- Traces (one row per query) ----
-    w.writerow([])
-    w.writerow(["TRACES (one row per query)"])
-    w.writerow(TRACE_COLS)
-    for t in traces:
-        ss, rs = _top_scores(t)
-        w.writerow([
-            t.get("ts", ""), t.get("route", ""), t.get("question", ""), t.get("answer", ""),
-            t.get("tag", ""), t.get("notes", ""), (t.get("feedback") or t.get("_fb") or ""),
-            _chunks(t), ss, rs,
-            t.get("latency_ms", ""), t.get("retrieve_ms", ""), t.get("generate_ms", ""),
-            t.get("model", ""), t.get("answer_id", ""), t.get("id", ""),
-        ])
 
     return buf.getvalue()
