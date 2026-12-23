@@ -933,7 +933,7 @@ async def send_chat_request(request_body, request_headers, domain=None):
     return response, apim_request_id
 
 
-async def complete_chat_request(request_body, request_headers):
+async def complete_chat_request(request_body, request_headers, forced_domain=None):
     if app_settings.base_settings.use_promptflow:
         response = await promptflow_request(request_body)
         history_metadata = request_body.get("history_metadata", {})
@@ -945,7 +945,8 @@ async def complete_chat_request(request_body, request_headers):
         )
     else:
         history_metadata = request_body.get("history_metadata", {})
-        domain = await classify_request(request_body)      # classify ONCE; reused by every route
+        # forced_domain lets a caller (e.g. the /api/ask embed) pin the route instead of classifying.
+        domain = forced_domain if forced_domain is not None else await classify_request(request_body)
         permit_answer = await try_permit_answer(request_body, domain)
         if permit_answer is not None:
             return permit_non_streaming_response(permit_answer, history_metadata)
@@ -1049,6 +1050,103 @@ async def conversation():
     request_json = await request.get_json()
 
     return await conversation_internal(request_json, request.headers)
+
+
+# --- Public single-shot Q&A API for external embeds (e.g. the ePALS widget) ----------
+# We don't control the host page, so this is a stateless contract: one question in, one
+# answer + references out, no chat history and no Cosmos write. `method` scopes the answer
+# like a filter by pinning the router's domain instead of letting the classifier pick.
+# Backend per-source filtering can be deepened later; this wires the contract to code against.
+METHOD_TO_DOMAIN = {
+    "auto": None, "": None,
+    "permit": "permit", "permits": "permit",
+    "website": "website", "web": "website", "site": "website",
+    "event": "events", "events": "events", "calendar": "events",
+    "zoning": "zoning",
+    "business_license": "business_license", "business-license": "business_license",
+    "license": "business_license", "bl": "business_license",
+}
+
+# A browser widget on a host page we don't control (ePALS) calls /api/* cross-origin, so the
+# browser needs CORS headers back or it blocks the response. Allowlist the embedding origin(s)
+# via WIDGET_CORS_ORIGINS (comma-separated, e.g. "https://www.epals.com"); unset = no CORS
+# headers (same-origin only, as today). Never a wildcard, so an API key can be added later.
+WIDGET_CORS_ORIGINS = {
+    o.strip() for o in os.environ.get("WIDGET_CORS_ORIGINS", "").split(",") if o.strip()
+}
+
+
+def _apply_api_cors(resp):
+    origin = request.headers.get("Origin")
+    if origin and origin in WIDGET_CORS_ORIGINS:
+        resp.headers["Access-Control-Allow-Origin"] = origin
+        resp.headers["Vary"] = "Origin"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        resp.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+    return resp
+
+
+def _references_from_messages(messages):
+    """Flatten the pipeline's `tool` message (JSON {"citations":[...]}) into the minimal
+    reference shape an external widget needs. Returns [] when there are no citations
+    (e.g. permit-agent / zoning answers, which are plain text)."""
+    refs = []
+    for m in messages:
+        if m.get("role") != "tool":
+            continue
+        try:
+            cites = json.loads(m.get("content") or "{}").get("citations", [])
+        except Exception:
+            cites = []
+        for i, c in enumerate(cites):
+            refs.append({
+                "id": c.get("chunk_id") or f"doc{i + 1}",
+                "title": c.get("title") or c.get("filepath") or "",
+                "url": c.get("url") or "",
+                "snippet": (c.get("content") or "")[:500],
+            })
+    return refs
+
+
+@bp.route("/api/ask", methods=["POST", "OPTIONS"])
+async def api_ask():
+    if request.method == "OPTIONS":   # CORS preflight
+        return _apply_api_cors(await make_response("", 204))
+
+    def out(payload, status=200):
+        r = jsonify(payload)
+        r.status_code = status
+        return _apply_api_cors(r)
+
+    if not request.is_json:
+        return out({"error": "request must be json"}, 415)
+    body = await request.get_json()
+    question = (body.get("question") or body.get("query") or "").strip()
+    if not question:
+        return out({"error": "question is required"}, 400)
+    method = (body.get("method") or "auto").strip().lower()
+    if method not in METHOD_TO_DOMAIN:
+        return out({"error": f"unknown method '{method}'",
+                    "allowed": sorted(k for k in METHOD_TO_DOMAIN if k)}, 400)
+    forced_domain = METHOD_TO_DOMAIN[method]
+
+    request_body = {"messages": [{"role": "user", "content": question}], "history_metadata": {}}
+    try:
+        result = await complete_chat_request(
+            request_body, request.headers, forced_domain=forced_domain)
+    except Exception as ex:
+        logging.exception("Exception in /api/ask")
+        return out({"error": str(ex)}, 500)
+
+    messages = result.get("choices", [{}])[0].get("messages", [])
+    answer = next((m.get("content") for m in messages
+                   if m.get("role") == "assistant" and m.get("content")), "")
+    return out({
+        "answer": answer,
+        "references": _references_from_messages(messages),
+        "method": method,
+        "id": result.get("id"),
+    })
 
 
 @bp.route("/frontend_settings", methods=["GET"])
