@@ -1074,6 +1074,11 @@ METHOD_TO_DOMAIN = {
 WIDGET_CORS_ORIGINS = {
     o.strip() for o in os.environ.get("WIDGET_CORS_ORIGINS", "").split(",") if o.strip()
 }
+# Optional shared-secret gate for /api/*. When WIDGET_API_KEY is set, callers must send a
+# matching X-API-Key header; unset = open (today's behaviour, for dev). Real secrecy only when
+# the caller is server-side; a browser-embedded key is visible, so there CORS + rate limiting
+# do the heavy lifting and this is just a soft gate.
+WIDGET_API_KEY = os.environ.get("WIDGET_API_KEY", "").strip()
 
 
 def _apply_api_cors(resp):
@@ -1081,9 +1086,16 @@ def _apply_api_cors(resp):
     if origin and origin in WIDGET_CORS_ORIGINS:
         resp.headers["Access-Control-Allow-Origin"] = origin
         resp.headers["Vary"] = "Origin"
-        resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, X-API-Key"
         resp.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
     return resp
+
+
+def _api_key_ok():
+    """True when no key is configured (open) or the request carries the matching key."""
+    if not WIDGET_API_KEY:
+        return True
+    return hmac.compare_digest(request.headers.get("X-API-Key", ""), WIDGET_API_KEY)
 
 
 def _references_from_messages(messages):
@@ -1110,7 +1122,7 @@ def _references_from_messages(messages):
 
 @bp.route("/api/ask", methods=["POST", "OPTIONS"])
 async def api_ask():
-    if request.method == "OPTIONS":   # CORS preflight
+    if request.method == "OPTIONS":   # CORS preflight carries no X-API-Key; never gate it
         return _apply_api_cors(await make_response("", 204))
 
     def out(payload, status=200):
@@ -1118,6 +1130,8 @@ async def api_ask():
         r.status_code = status
         return _apply_api_cors(r)
 
+    if not _api_key_ok():
+        return out({"error": "unauthorized"}, 401)
     if not request.is_json:
         return out({"error": "request must be json"}, 415)
     body = await request.get_json()
