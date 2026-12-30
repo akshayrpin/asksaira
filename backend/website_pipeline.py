@@ -225,18 +225,22 @@ _PHONE_RE = re.compile(r"\(?\b\d{3}\)?[\s.\-]?\d{3}[\s.\-]?\d{4}\b")
 
 
 def _strip_trail(u):
-    while u and u[-1] in ".,;:!?":
+    while u and u[-1] in ".,;:!?*`":
         u = u[:-1]
     return u
 
 
 def _url_identity(u):
-    """A URL's stable identity: drop the query string and any trailing UUID, so two URLs that differ
-    only in a corrupted document GUID (the LLM's typical URL error) map to the same identity."""
+    """A URL's stable identity: drop the scheme, the query string, and any trailing UUID, so two URLs
+    that differ only in a corrupted document GUID (the LLM's typical URL error) OR in http-vs-https
+    map to the same identity. The index holds both http and https variants of some pages, so a link
+    the model writes as https must still match an http source URL (otherwise it was dropped as
+    'fabricated', leaving an empty '**' placeholder -- the ADU non-PDF-link bug)."""
     base = u.split("?", 1)[0]
     m = _UUID_RE.search(base)
     if m:
         base = base[: m.start()]
+    base = re.sub(r"^https?://", "//", base)   # scheme-agnostic: http:// and https:// are one page
     return base.rstrip("/")
 
 
@@ -268,7 +272,7 @@ def _repair_urls(answer, source_text):
 
     def _bare(m):
         u, trail = m.group(0), ""
-        while u and u[-1] in ".,;:!?":
+        while u and u[-1] in ".,;:!?*`":
             trail = u[-1] + trail
             u = u[:-1]
         r = _resolve(u)
