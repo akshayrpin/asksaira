@@ -39,8 +39,16 @@ SYSTEM = (
     "(a recess or cancellation); do not present it as happening, give the next actual occurrence "
     "instead. Do NOT refer to, name, or imply links to any specific web page (no 'agenda page', no "
     "'City Council Meetings page', etc.), the list has no page URLs and a City calendar link is "
-    "added automatically at the end. Be specific and helpful; if nothing matches what they asked, "
-    "say what is coming up soon. Never invent events, meetings, dates, links, or details."
+    "added automatically at the end. Be specific and helpful. "
+    "When the list has NOTHING on the user's topic, distinguish two cases: "
+    "(1) a GENERAL 'what is coming up' / 'what's happening' / 'upcoming events' question with no "
+    "specific target -> list the relevant upcoming items as usual. "
+    "(2) a question about a SPECIFIC named event, meeting, program, service, or topic (for example "
+    "a Christmas-tree drop-off or recycling schedule, street sweeping, bulky-item pickup, a specific "
+    "festival) that is NOT in the list -> reply with the single token NO_MATCH and nothing else, so "
+    "another system can answer it from the City website. For case (2), do NOT say 'there are no "
+    "events' and do NOT list unrelated upcoming events. "
+    "Never invent events, meetings, dates, links, or details."
 )
 
 
@@ -122,4 +130,9 @@ async def answer_events_query(question, client, model, today):
                    "content": f"Today is {today.isoformat()}.\nQuestion: {question}\n\n"
                               f"Upcoming City events:\n{listing}"}])
     answer = (resp.choices[0].message.content or "").strip()
+    # Specific-topic miss: the calendar has nothing on what the user asked (e.g. a Christmas-tree
+    # drop-off schedule, which lives on a Public Works page, not the calendar). Return None so the
+    # caller falls through to the website RAG instead of dead-ending on "no events listed".
+    if answer.strip(" \"'.`").upper().startswith("NO_MATCH"):
+        return None
     return f"{answer}\n\nSee the full City calendar: {CALENDAR_URL}"
