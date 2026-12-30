@@ -1064,6 +1064,11 @@ async def complete_chat_request(request_body, request_headers):
         events_answer = await try_events_answer(request_body, domain, q)
         if events_answer is not None:
             return permit_non_streaming_response(events_answer, history_metadata)
+        if domain == "events":
+            # The calendar had nothing on this topic (e.g. a Christmas-tree drop-off schedule, which
+            # lives on a Public Works page). Answer from the website RAG instead of dead-ending on
+            # the retired on-your-data fallback (Azure removed the data_sources extension).
+            domain = "website"
         arrest_answer = await try_arrest_answer(request_body, domain)
         if arrest_answer is not None:
             return permit_non_streaming_response(arrest_answer, history_metadata)
@@ -1090,6 +1095,10 @@ async def stream_chat_request(request_body, request_headers):
     events_answer = await try_events_answer(request_body, domain, q)
     if events_answer is not None:
         return permit_stream_response(events_answer, history_metadata)
+    if domain == "events":
+        # Calendar had nothing on this topic; answer from the website RAG instead of dead-ending on
+        # the retired on-your-data fallback (Azure removed the data_sources extension).
+        domain = "website"
     arrest_answer = await try_arrest_answer(request_body, domain)
     if arrest_answer is not None:
         return permit_stream_response(arrest_answer, history_metadata)
